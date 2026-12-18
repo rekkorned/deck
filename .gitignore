@@ -1,0 +1,12 @@
+node_modules/
+app/dist/
+app/src-tauri/target/
+app/src-tauri/gen/
+app/src-tauri/resources/firmware/*.bin
+firmware/.pio/
+build.log
+firmware/sim/obj/
+firmware/sim/sim
+firmware/sim/widgets_test
+firmware/sim/out/
+*.deckwidget

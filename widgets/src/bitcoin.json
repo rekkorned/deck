@@ -1,0 +1,2 @@
+{"id":"bitcoin","name":"Bitcoin","version":"1.0.0","author":"Deck","description":"Live Bitcoin price with a 24-hour chart.","icon":"bitcoin","color":"#F7931A","interval":120,
+ "settings":[{"key":"currency","label":"Currency","type":"select","options":["usd","eur","czk"],"default":"usd"}]}

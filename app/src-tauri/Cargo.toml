@@ -1,0 +1,52 @@
+[package]
+name = "deck"
+version = "1.0.0"
+description = "Deck – desktop companion for the LilyGO T-Display S3"
+edition = "2021"
+
+[lib]
+name = "deck_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["time", "net", "sync", "macros", "rt"] }
+tokio-tungstenite = "0.26"
+futures-util = "0.3"
+serialport = "4.7"
+sysinfo = "0.33"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+base64 = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+nvml-wrapper = "0.10"
+window-vibrancy = "0.8"
+windows = { version = "0.58", features = [
+  "Foundation",
+  "Media_Control",
+  "Storage_Streams",
+] }
+
+[profile.dev]
+# fast incremental builds: no debug info for dependencies, minimal for our crate
+debug = "line-tables-only"
+incremental = true
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+strip = true

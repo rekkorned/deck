@@ -1,0 +1,36 @@
+{
+  "id": "mail",
+  "name": "Mail",
+  "version": "1.0.0",
+  "author": "Deck",
+  "description": "Unread emails and the newest sender. Works with Gmail, Seznam, Outlook and any IMAP inbox (use an app password).",
+  "icon": "mail",
+  "color": "#0A84FF",
+  "interval": 60,
+  "settings": [
+    {
+      "key": "host",
+      "label": "IMAP server",
+      "type": "text",
+      "default": "imap.gmail.com"
+    },
+    {
+      "key": "port",
+      "label": "Port",
+      "type": "text",
+      "default": "993"
+    },
+    {
+      "key": "user",
+      "label": "Email",
+      "type": "text"
+    },
+    {
+      "key": "password",
+      "label": "App password",
+      "type": "secret"
+    }
+  ],
+  "deck": 1,
+  "script": "local info, err\n\nfunction tick()\n  if not config.user or config.user == \"\" then err = \"Add your email in the Deck app\" return end\n  imap.check({ host = config.host, port = tonumber(config.port) or 993, user = config.user, pass = config.password },\n    function(ok, r)\n      if not ok then err = r return end\n      err = nil\n      local before = store.get(\"unseen\", 0)\n      if r.unseen > before and r.from ~= \"\" then notify(\"New mail from \" .. r.from) end\n      store.set(\"unseen\", r.unseen)\n      info = r\n    end)\nend\n\nfunction draw(g)\n  g.icon(\"mail\", 28, 28, { color = C.blue })\n  g.text(46, 34, \"Mail\", { size = 17 })\n  if err then\n    g.text(160, 100, err, { size = 14, color = C.gray, align = \"center\", maxw = 290 })\n    return\n  end\n  if not info then\n    g.text(160, 100, \"Checking…\", { size = 14, color = C.gray, align = \"center\" })\n    return\n  end\n  if info.unseen == 0 then\n    g.icon(\"check\", 160, 86, { size = 40, color = C.green })\n    g.text(160, 136, \"Inbox zero\", { size = 17, align = \"center\" })\n    return\n  end\n  local w = g.text(18, 104, tostring(info.unseen), { size = 56 })\n  g.text(26 + w, 104, \"unread\", { size = 17, color = C.gray })\n  g.text(18, 136, info.from, { size = 14, maxw = 284 })\n  g.text(18, 156, info.subject, { size = 12, color = C.gray, maxw = 284 })\nend\n"
+}

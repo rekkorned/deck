@@ -1,0 +1,26 @@
+{
+  "id": "countdown",
+  "name": "Countdown",
+  "version": "1.0.0",
+  "author": "Deck",
+  "description": "Days left until a date that matters to you.",
+  "icon": "calendar",
+  "color": "#BF5AF2",
+  "interval": 300,
+  "settings": [
+    {
+      "key": "title",
+      "label": "Title",
+      "type": "text",
+      "default": "Christmas"
+    },
+    {
+      "key": "date",
+      "label": "Date (YYYY-MM-DD)",
+      "type": "text",
+      "default": "2026-12-24"
+    }
+  ],
+  "deck": 1,
+  "script": "-- days since 1970-01-01 for a civil date (works without os.time)\nlocal function days(y, m, d)\n  if m <= 2 then y = y - 1 end\n  local era = y // 400\n  local yoe = y - era * 400\n  local doy = (153 * (m + (m > 2 and -3 or 9)) + 2) // 5 + d - 1\n  local doe = yoe * 365 + yoe // 4 - yoe // 100 + doy\n  return era * 146097 + doe - 719468\nend\n\nfunction draw(g)\n  local y, m, d = tostring(config.date):match(\"(%d+)-(%d+)-(%d+)\")\n  if not y then\n    g.text(160, 90, \"Set a date in the Deck app\", { size = 14, color = C.gray, align = \"center\" })\n    return\n  end\n  local t = time()\n  local left = days(tonumber(y), tonumber(m), tonumber(d)) - days(t.year, t.month, t.day)\n  g.icon(\"calendar\", 28, 28, { color = C.purple })\n  g.text(46, 34, config.title, { size = 17, maxw = 250 })\n  if left > 0 then\n    local w = g.text(18, 126, tostring(left), { size = 92 })\n    g.text(28 + w, 126, left == 1 and \"day\" or \"days\", { size = 22, color = C.gray })\n  elseif left == 0 then\n    g.text(160, 110, \"It's today!\", { size = 34, align = \"center\" })\n  else\n    g.text(160, 110, \"Done\", { size = 34, color = C.gray, align = \"center\" })\n  end\nend\n"
+}

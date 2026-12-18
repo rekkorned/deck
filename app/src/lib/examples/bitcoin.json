@@ -1,0 +1,25 @@
+{
+  "id": "bitcoin",
+  "name": "Bitcoin",
+  "version": "1.0.0",
+  "author": "Deck",
+  "description": "Live Bitcoin price with a 24-hour chart.",
+  "icon": "bitcoin",
+  "color": "#F7931A",
+  "interval": 120,
+  "settings": [
+    {
+      "key": "currency",
+      "label": "Currency",
+      "type": "select",
+      "options": [
+        "usd",
+        "eur",
+        "czk"
+      ],
+      "default": "usd"
+    }
+  ],
+  "deck": 1,
+  "script": "local price, change, hist, err\n\nlocal SYMBOL = { usd = \"$\", eur = \"€\", czk = \"Kč \" }\n\nfunction tick()\n  local cur = config.currency or \"usd\"\n  http.get(\"https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=\" .. cur ..\n           \"&include_24hr_change=true\", function(status, body)\n    if status ~= 200 then err = \"Couldn't load price (\" .. status .. \")\" return end\n    local d = json.decode(body)\n    price = d.bitcoin[cur]\n    change = d.bitcoin[cur .. \"_24h_change\"] or 0\n    err = nil\n  end)\n  http.get(\"https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=\" .. cur .. \"&days=1\",\n    function(status, body)\n      if status ~= 200 then return end\n      local p = json.decode(body).prices\n      hist = {}\n      local step = math.max(1, #p // 60)\n      for i = 1, #p, step do hist[#hist + 1] = p[i][2] end\n    end)\nend\n\nlocal function thousands(n)\n  local s = string.format(\"%.0f\", n)\n  return (s:reverse():gsub(\"(%d%d%d)\", \"%1,\"):reverse():gsub(\"^,\", \"\"))\nend\n\nfunction draw(g)\n  g.icon(\"bitcoin\", 28, 28, { color = 0xF7931A })\n  g.text(46, 34, \"Bitcoin\", { size = 17 })\n  if not price then\n    g.text(160, 100, err or \"Loading…\", { size = 14, color = C.gray, align = \"center\" })\n    return\n  end\n  local up = change >= 0\n  local col = up and C.green or C.red\n  g.text(302, 34, string.format(\"%s%.2f%%\", up and \"+\" or \"\", change), { size = 17, color = col, align = \"right\" })\n  g.text(18, 92, (SYMBOL[config.currency] or \"\") .. thousands(price), { size = 34 })\n  if hist then g.spark(18, 110, 284, 50, hist, { color = col }) end\nend\n"
+}

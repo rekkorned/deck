@@ -1,0 +1,6 @@
+{
+  "name": "lua",
+  "version": "5.4.6",
+  "description": "Lua 5.4 (PUC-Rio, MIT license) for Deck widgets",
+  "build": { "srcDir": "src", "includeDir": "src", "flags": ["-O2", "-w"] }
+}

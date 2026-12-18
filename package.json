@@ -1,0 +1,11 @@
+{
+  "name": "deck-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix app run dev",
+    "build": "build.bat",
+    "fw": "fw.bat",
+    "fw:flash": "cd firmware && %USERPROFILE%\\.platformio\\penv\\Scripts\\pio.exe run -t upload",
+    "release": "node scripts/release.mjs"
+  }
+}

@@ -1,0 +1,2 @@
+{"id":"countdown","name":"Countdown","version":"1.0.0","author":"Deck","description":"Days left until a date that matters to you.","icon":"calendar","color":"#BF5AF2","interval":300,
+ "settings":[{"key":"title","label":"Title","type":"text","default":"Christmas"},{"key":"date","label":"Date (YYYY-MM-DD)","type":"text","default":"2026-12-24"}]}

@@ -1,0 +1,6 @@
+{"id":"mail","name":"Mail","version":"1.0.0","author":"Deck","description":"Unread emails and the newest sender. Works with Gmail, Seznam, Outlook and any IMAP inbox (use an app password).","icon":"mail","color":"#0A84FF","interval":60,
+ "settings":[
+  {"key":"host","label":"IMAP server","type":"text","default":"imap.gmail.com"},
+  {"key":"port","label":"Port","type":"text","default":"993"},
+  {"key":"user","label":"Email","type":"text"},
+  {"key":"password","label":"App password","type":"secret"}]}
