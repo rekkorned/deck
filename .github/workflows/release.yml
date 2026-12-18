@@ -1,51 +1,76 @@
-# Push a tag like v1.1.0 -> builds firmware + app UI and publishes a GitHub Release.
-# The Deck app checks the latest release and updates itself with one click.
+# Generated from scripts/release-workflow.yml by `npm run release` — edit that file, not this one.
+# A pushed tag vX.Y.Z builds the firmware, the app UI and the Windows installer and publishes a Release.
 name: release
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  firmware:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
           key: pio-${{ hashFiles('firmware/platformio.ini') }}
-      - name: Firmware
+      - name: Build firmware
         run: |
-          pip install platformio
+          pip install -q platformio
           cd firmware && pio run
-          cp .pio/build/deck/deck-full.bin ../deck-full.bin
-          cp .pio/build/deck/firmware.bin ../deck-app.bin
+          mkdir -p ../out
+          cp .pio/build/deck/deck-full.bin ../out/deck-full.bin
+          cp .pio/build/deck/firmware.bin ../out/deck-app.bin
+          grep -oP 'FW_VERSION "\K[^"]+' src/state.h > ../out/version.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: firmware, path: out }
 
+  windows:
+    needs: firmware
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: firmware, path: app/src-tauri/resources/firmware }
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
-      - name: App UI
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: app/src-tauri }
+      - name: Build app + installer
+        shell: bash
         run: |
-          cd app && npm ci && npm run build
-          cd dist && zip -qr ../../ui.zip .
+          cd app
+          npm ci || npm install
+          npm run build
+          mkdir -p ../out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe ../out/
+          cd dist && 7z a -tzip ../../out/ui.zip . > /dev/null
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: out }
 
+  release:
+    needs: [firmware, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dl, merge-multiple: true }
       - name: Manifest
         run: |
-          FW=$(grep -oP 'FW_VERSION "\K[^"]+' firmware/src/state.h)
-          TAG=${GITHUB_REF_NAME}
-          echo "{\"version\":\"${TAG#v}\",\"firmware\":\"$FW\"}" > manifest.json
-          cat manifest.json
-
+          echo "{\"version\":\"${GITHUB_REF_NAME#v}\",\"firmware\":\"$(cat dl/version.txt)\",\"core\":\"$(cat app/src-tauri/core.txt)\"}" > dl/manifest.json
+          cat dl/manifest.json
       - uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
           files: |
-            ui.zip
-            deck-full.bin
-            deck-app.bin
-            manifest.json
+            dl/ui.zip
+            dl/deck-full.bin
+            dl/deck-app.bin
+            dl/manifest.json
+            dl/*-setup.exe

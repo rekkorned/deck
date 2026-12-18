@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <time.h>
 
-#define FW_VERSION "1.3.3"
+#define FW_VERSION "1.4.0"
 #define MAX_APPS 12
 #define APP_ID_LEN 32
 #define SCREEN_W 320

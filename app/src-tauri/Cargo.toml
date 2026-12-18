@@ -1,6 +1,6 @@
 [package]
 name = "deck"
-version = "1.0.0"
+version = "1.4.0"
 description = "Deck – desktop companion for the LilyGO T-Display S3"
 edition = "2021"
 
