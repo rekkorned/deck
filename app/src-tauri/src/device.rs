@@ -252,6 +252,7 @@ async fn session(app: &AppHandle, hub: &Arc<Hub>, ws: Ws, rx: &mut UnboundedRece
                                 });
                             }
                             "pong" => { pongs = true; }
+                            "audio_sub" => crate::audio::subscribe(),
                             "widgets" => {
                                 let list = v["list"].as_array().cloned().unwrap_or_default();
                                 crate::widgetstore::on_device_list(app, hub, list);
@@ -387,7 +388,7 @@ fn check_wallpaper(app: &AppHandle, hub: &Arc<Hub>, device_hash: u64) {
     if LAST_WP_UPLOAD.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(90)) {
         return; // it may still be saving the last one
     }
-    crate::diag::log(app, "wallpaper missing on Deck, sending it again".into());
+    crate::diag::log(app, "wallpaper missing on Deck, sending it again");
     let (app, hub) = (app.clone(), hub.clone());
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(3)).await;

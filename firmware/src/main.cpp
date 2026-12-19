@@ -324,6 +324,25 @@ static void onWsText(uint8_t num, const char* txt, size_t len) {
     if ((doc["dir"] | 1) < 0) ui::prev(millis());
     else ui::next(millis());
     needFrame = true;
+  } else if (!strcmp(t, "audio")) {
+    widgets::Audio a;
+    a.l = doc["l"] | 0.f;
+    a.r = doc["r"] | 0.f;
+    a.peakL = doc["pl"] | 0.f;
+    a.peakR = doc["pr"] | 0.f;
+    a.hasCorr = !doc["corr"].isNull();
+    a.corr = doc["corr"] | 0.f;
+    auto list = [&](const char* key, float* out) {
+      int i = 0;
+      for (JsonVariant b : doc[key].as<JsonArray>()) {
+        if (i >= 16) break;
+        out[i++] = b | 0.f;
+      }
+    };
+    list("bands", a.bands);
+    list("bpan", a.bandPan);
+    if (doc["bcorr"].is<JsonArray>()) list("bcorr", a.bandCorr);
+    widgets::setAudio(a);
   } else if (!strcmp(t, "weather")) {
     WeatherData w;
     w.temp = doc["temp"] | 0.f;
@@ -834,6 +853,14 @@ void loop() {
   if (booted && S.mode == MODE_RUN) {
     widgets::loop(ms);
     wallpaper::loop();
+    // an app is reading audio(): keep asking the computer to stream it (it stops after ~5 s of silence)
+    static uint32_t lastAudioSub = 0;
+    if (widgets::audioWanted(ms) && ms - lastAudioSub > 2000) {
+      lastAudioSub = ms;
+      JsonDocument d;
+      d["t"] = "audio_sub";
+      wsSendJson(-1, d);
+    }
     if (!widgets::notifyId.empty()) {
       static std::string text;
       text = widgets::notifyText;

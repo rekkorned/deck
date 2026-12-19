@@ -1,3 +1,4 @@
+mod audio;
 mod config;
 mod device;
 mod diag;
@@ -302,6 +303,7 @@ pub fn run() {
             app.manage(hub.clone());
             tauri::async_runtime::spawn(device::run(handle.clone(), hub.clone(), rx));
             spawn_stats(handle.clone(), hub.clone());
+            audio::spawn(handle.clone(), hub.clone());
             spawn_media(handle.clone(), hub.clone(), ctl_rx);
             weather::spawn(handle.clone(), hub.clone());
             diag::log(&handle, format!("Deck {} started", updater::current_version(&handle)));

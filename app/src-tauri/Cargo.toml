@@ -1,6 +1,6 @@
 [package]
 name = "deck"
-version = "1.4.1"
+version = "1.4.2"
 description = "Deck – desktop companion for the LilyGO T-Display S3"
 edition = "2021"
 
@@ -28,6 +28,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
+cpal = "0.15"   # PC audio (WASAPI loopback) for Deck apps
 nvml-wrapper = "0.10"
 window-vibrancy = "0.8"
 windows = { version = "0.58", features = [

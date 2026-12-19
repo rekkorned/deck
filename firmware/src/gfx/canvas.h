@@ -38,6 +38,8 @@ class Canvas {
   // Arc from angle a0 sweeping `sweep` degrees clockwise, 0 deg = 12 o'clock, round caps.
   void arc(float cx, float cy, float r, float thick, float a0, float sweep, uint16_t c, uint8_t a = 255);
   void ring(float cx, float cy, float r, float thick, uint16_t c, uint8_t a = 255);
+  // filled pie slice: angles in degrees, clockwise from 12 o'clock
+  void wedge(float cx, float cy, float r, float a0, float sweep, uint16_t c, uint8_t a = 255);
   // Anti-aliased line with round caps.
   void line(float x1, float y1, float x2, float y2, float width, uint16_t c, uint8_t a = 255);
 

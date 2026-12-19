@@ -159,6 +159,48 @@ void Canvas::arc(float cx, float cy, float r, float t, float a0, float sweep, ui
   }
 }
 
+void Canvas::wedge(float cx, float cy, float r, float a0, float sweep, uint16_t c, uint8_t a) {
+  if (sweep < 0.3f || r <= 0) return;
+  if (sweep > 360) sweep = 360;
+  cx += ox;
+  cy += oy;
+  const float D2R = 0.0174532925f, TAU = 6.2831853f;
+  float e0 = fmodf(a0, 360.f) * D2R, sw = sweep * D2R;
+  if (e0 < 0) e0 += TAU;
+  bool full = sweep >= 359.9f;
+  int X0 = (int)floorf(cx - r - 1), X1 = (int)ceilf(cx + r + 1);
+  int Y0 = (int)floorf(cy - r - 1), Y1 = (int)ceilf(cy + r + 1);
+  if (X0 < cx0) X0 = cx0;
+  if (Y0 < cy0) Y0 = cy0;
+  if (X1 > cx1) X1 = cx1;
+  if (Y1 > cy1) Y1 = cy1;
+  for (int yy = Y0; yy < Y1; yy++) {
+    float dy = yy + 0.5f - cy;
+    for (int xx = X0; xx < X1; xx++) {
+      float dx = xx + 0.5f - cx;
+      float d = sqrtf(dx * dx + dy * dy);
+      float cov = clampf(r - d + 0.5f, 0, 1);
+      if (cov <= 0) continue;
+      if (!full) {
+        float ang = atan2f(dx, -dy);
+        if (ang < 0) ang += TAU;
+        float rel = ang - e0;
+        while (rel < 0) rel += TAU;
+        while (rel >= TAU) rel -= TAU;
+        if (rel > sw) {
+          // distance (in px) to the nearer straight edge, for anti-aliasing just outside it
+          float out = fminf(rel - sw, TAU - rel) * d;
+          cov *= clampf(0.5f - out, 0, 1);
+        } else {
+          cov *= clampf(fminf(rel, sw - rel) * d + 0.5f, 0, 1);
+          if (d < 1) cov = clampf(r - d + 0.5f, 0, 1);  // the tip
+        }
+      }
+      if (cov > 0) px(xx, yy, c, (int)(cov * a));
+    }
+  }
+}
+
 void Canvas::line(float x1, float y1, float x2, float y2, float w, uint16_t c, uint8_t a) {
   x1 += ox;
   x2 += ox;

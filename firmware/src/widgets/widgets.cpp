@@ -252,6 +252,13 @@ int g_ring(lua_State* L) {
   if (pct > 0) cv(L).arc(x, y, r, t, 0, 360.f * fminf(pct, 100) / 100.f, col);
   return 0;
 }
+int g_wedge(lua_State* L) {
+  float x = N(L, 1), y = N(L, 2), r = N(L, 3), from = N(L, 4), sweep = N(L, 5);
+  uint16_t col = optColor(L, 6, "color", hex(0xFF9F0A));
+  int a = (int)optNum(L, 6, "alpha", 255);
+  cv(L).wedge(x, y, fmaxf(r, 0), from, sweep, col, (uint8_t)(a < 0 ? 0 : a > 255 ? 255 : a));
+  return 0;
+}
 int g_bar(lua_State* L) {
   float x = N(L, 1), y = N(L, 2), w = N(L, 3), h = N(L, 4),
         pct = N(L, 5);
@@ -345,6 +352,35 @@ int g_animate(lua_State* L) {
 }
 
 // ---------------------------------------------------------------- services
+Audio audioNow;
+uint32_t audioAt = 0, audioAsked = 0;
+
+// audio() -> {l, r, peakL, peakR, corr, bands = {16}} or nil while the computer isn't sending audio
+int f_audio(lua_State* L) {
+  uint32_t now = plat::millis();
+  audioAsked = now ? now : 1;
+  if (!audioAt || now - audioAt > 1000) {
+    lua_pushnil(L);
+    return 1;
+  }
+  const Audio& a = audioNow;
+  lua_createtable(L, 0, 6);
+  lua_pushnumber(L, a.l), lua_setfield(L, -2, "l");
+  lua_pushnumber(L, a.r), lua_setfield(L, -2, "r");
+  lua_pushnumber(L, a.peakL), lua_setfield(L, -2, "peakL");
+  lua_pushnumber(L, a.peakR), lua_setfield(L, -2, "peakR");
+  if (a.hasCorr) lua_pushnumber(L, a.corr), lua_setfield(L, -2, "corr");
+  auto list = [&](const float* v, const char* name) {
+    lua_createtable(L, 16, 0);
+    for (int i = 0; i < 16; i++) lua_pushnumber(L, v[i]), lua_rawseti(L, -2, i + 1);
+    lua_setfield(L, -2, name);
+  };
+  list(a.bands, "bands");
+  list(a.bandPan, "bandPan");
+  list(a.bandCorr, "bandCorr");
+  return 1;
+}
+
 int f_millis(lua_State* L) {
   lua_pushinteger(L, plat::millis());
   return 1;
@@ -511,7 +547,7 @@ void openSandbox(lua_State* L) {
     lua_setglobal(L, bad);
   }
   static const luaL_Reg g[] = {{"fill", g_fill},     {"gradient", g_gradient}, {"text", g_text},   {"measure", g_measure},
-                               {"rect", g_rect},     {"circle", g_circle},     {"ring", g_ring},   {"bar", g_bar},
+                               {"rect", g_rect},     {"circle", g_circle},     {"ring", g_ring},   {"wedge", g_wedge}, {"bar", g_bar},
                                {"line", g_line},     {"spark", g_spark},       {"icon", g_icon},   {"weather", g_weather},
                                {"image", g_image},   {"animate", g_animate},   {nullptr, nullptr}};
   reg(L, "g", g);
@@ -524,6 +560,7 @@ void openSandbox(lua_State* L) {
   static const luaL_Reg store[] = {{"get", store_get}, {"set", store_set}, {nullptr, nullptr}};
   reg(L, "store", store);
   lua_register(L, "millis", f_millis);
+  lua_register(L, "audio", f_audio);
   lua_register(L, "time", f_time);
   lua_register(L, "notify", f_notify);
   lua_register(L, "log", f_log);
@@ -875,6 +912,13 @@ void remove(const char* id) {
   for (const char* ext : {".pkg", ".cfg", ".hash", ".kv", ".crash"}) plat::fileRemove(path(id, ext));
   dirty = true;
 }
+
+void setAudio(const Audio& a) {
+  audioNow = a;
+  audioAt = plat::millis();
+  if (!audioAt) audioAt = 1;
+}
+bool audioWanted(uint32_t ms) { return audioAsked && ms - audioAsked < 2500; }
 
 void retry(const char* id) {
   std::string sid = id;

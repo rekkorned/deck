@@ -44,6 +44,7 @@ Colors are `0xRRGGBB` numbers or `"#RRGGBB"` strings. Palette: `C.white C.gray C
 - `g.rect(x, y, w, h, {color, radius=0, alpha})`
 - `g.circle(cx, cy, r, {color, alpha})`
 - `g.ring(cx, cy, r, thickness, percent, {color, track})` – progress ring, starts at 12 o'clock
+- `g.wedge(cx, cy, r, fromDeg, sweepDeg, {color, alpha})` – filled pie slice / cone; degrees clockwise from 12 o'clock
 - `g.bar(x, y, w, h, percent, {color, track, radius})`
 - `g.line(x1, y1, x2, y2, {color, width=2})`
 - `g.spark(x, y, w, h, values, {color, width=2, fill=true})` – line chart of a number list
@@ -66,6 +67,13 @@ Colors are `0xRRGGBB` numbers or `"#RRGGBB"` strings. Palette: `C.white C.gray C
 - `notify(text)` – brings this widget to the front and shows a toast (use for new mail, alerts…)
 - `redraw()` – request a repaint · `log(text)` – debug log
 - Standard Lua: `string`, `table`, `math`, `utf8`, `coroutine`. No `os`, `io`, `load`, `require`.
+
+### PC audio
+`audio()` → what the computer is playing, live (~25×/s), or `nil` until it arrives / when the Deck app isn't running:
+`{l, r, peakL, peakR, corr, bands}` — `l`/`r` RMS level and `peakL`/`peakR` peak (linear, 1.0 = 0 dBFS; dB = `20*math.log(v,10)`),
+`corr` stereo phase correlation −1..1 (missing during silence), `bands` = 16 spectrum bands 30 Hz–16 kHz, each 0..1 (−72..0 dB),
+`bandPan` = where each band sits (−1 left … +1 right), `bandCorr` = each band's phase correlation (+1 in phase … −1 out of phase).
+Call it in `draw` together with `g.animate()`; the PC only streams while an app reads it. Use it for meters, visualizers, mastering tools — no HTTP helper needed.
 
 ### Icons
 mail bell star heart github chart check warning calendar home bitcoin coins cloud sun moon music cpu wifi bolt thermometer car train airplane coffee rocket game twitch youtube timer clock user users chat trophy fire globe code package battery plug leaf drop wind eye heartbeat euro dollar trend-up trend-down play pause bus basketball soccer newspaper lightbulb door lock shield download upload server link bookmark gift cart tag flag
