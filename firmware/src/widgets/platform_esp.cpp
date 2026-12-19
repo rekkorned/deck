@@ -50,6 +50,39 @@ bool fileRead(const std::string& path, std::string& out) {
   return true;
 }
 
+RTC_NOINIT_ATTR static char crumbs[2][40];
+RTC_NOINIT_ATTR static uint32_t crumbMagic;
+RTC_NOINIT_ATTR static uint32_t crashBoots;
+static char prevCrumbs[96] = "";
+static char prev[2][40] = {"", ""};
+static bool crashed = false;
+
+void crumbInit() {
+  esp_reset_reason_t rr = esp_reset_reason();
+  crashed = rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT;
+  if (crumbMagic == 0xDEC0C0DE) {
+    crumbs[0][39] = crumbs[1][39] = 0;
+    memcpy(prev, crumbs, sizeof prev);
+    snprintf(prevCrumbs, sizeof prevCrumbs, "%s | net: %s", crumbs[0], crumbs[1]);
+    crashBoots = crashed ? crashBoots + 1 : 0;
+  } else {
+    crashBoots = 0;
+  }
+  crumbMagic = 0xDEC0C0DE;
+  crumb(0, "boot");
+  crumb(1, "idle");
+}
+void crumb(int slot, const char* what) {
+  if (slot < 0 || slot > 1) return;
+  strncpy(crumbs[slot], what, 39);
+  crumbs[slot][39] = 0;
+}
+const char* lastCrumbs() { return prevCrumbs; }
+const char* lastCrumb(int slot) { return slot == 0 || slot == 1 ? prev[slot] : ""; }
+bool lastBootCrashed() { return crashed; }
+int crashStreak() { return (int)crashBoots; }
+void bootStable() { crashBoots = 0; }
+
 static File streamFile;
 static std::string streamPath;
 
@@ -116,9 +149,46 @@ static void finish(int id, int status, std::string&& body) {
   outQ.push_back(NetRes{id, status, std::move(body)});
 }
 
+static SemaphoreHandle_t tlsSem = nullptr;
+void tlsBegin() {
+  static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+  portENTER_CRITICAL(&mux);
+  if (!tlsSem) tlsSem = xSemaphoreCreateMutex();
+  portEXIT_CRITICAL(&mux);
+  xSemaphoreTake(tlsSem, portMAX_DELAY);
+}
+void tlsEnd() {
+  if (tlsSem) xSemaphoreGive(tlsSem);
+}
+
+// Collects a response body (big strings land in PSRAM) and refuses to grow past `cap`.
+struct BodySink : public Stream {
+  std::string body;
+  size_t cap;
+  bool over = false;
+  explicit BodySink(size_t c) : cap(c) {}
+  size_t write(uint8_t b) override { return write(&b, 1); }
+  size_t write(const uint8_t* d, size_t n) override {
+    if (body.size() + n > cap) {
+      over = true;
+      return 0;
+    }
+    body.append((const char*)d, n);
+    return n;
+  }
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+};
+
+// HTTPS needs ~40 KB of internal RAM for the TLS session; starting one without it can take WiFi down.
+static bool enoughForTls() { return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > 36 * 1024; }
+
 static void doHttp(NetReq& r) {
   if (WiFi.status() != WL_CONNECTED) return finish(r.id, -1, "offline");
   bool tls = r.url.rfind("https://", 0) == 0;
+  if (tls && !enoughForTls()) return finish(r.id, -1, "device busy (low memory), try later");
   WiFiClientSecure sec;
   WiFiClient plain;
   if (tls) sec.setInsecure();
@@ -135,14 +205,21 @@ static void doHttp(NetReq& r) {
     http.end();
     return finish(r.id, -1, std::move(e));
   }
+  // read with a hard cap (the server may not say how big the answer is); writeToStream also undoes chunking
+  const size_t CAP = 256 * 1024;
   int len = http.getSize();
-  if (len > 256 * 1024) {
+  if (len > (int)CAP) {
     http.end();
-    return finish(r.id, -1, "response too large");
+    return finish(r.id, -1, "response too large (max 256 KB)");
   }
-  String body = http.getString();
+  BodySink sink(CAP);
+  if (len > 0) sink.body.reserve(len);
+  int got = http.writeToStream(&sink);
   http.end();
-  finish(r.id, code, std::string(body.c_str(), body.length()));
+  if (sink.over) return finish(r.id, -1, "response too large (max 256 KB)");
+  if (got < 0 && sink.body.empty()) return finish(r.id, -1, HTTPClient::errorToString(got).c_str());
+  std::string body = std::move(sink.body);
+  finish(r.id, code, std::move(body));
 }
 
 // ---- IMAP: unseen count + newest unseen sender/subject
@@ -342,14 +419,34 @@ static void workerTask(void*) {
       vTaskDelay(pdMS_TO_TICKS(20));
       continue;
     }
-    if (r.kind == NET_IMAP) doImap(r);
-    else doHttp(r);
+    {
+      char c[40];
+      const char* u = r.url.c_str();
+      const char* h = strstr(u, "://");
+      snprintf(c, sizeof c, "%s %s %s", r.kind == NET_IMAP ? "imap" : "http", r.owner.c_str(), h ? h + 3 : u);
+      crumb(1, c);
+    }
+    tlsBegin();
+    if (r.kind == NET_IMAP) {
+      if (!enoughForTls()) finish(r.id, -1, "device busy (low memory), try later");
+      else doImap(r);
+    } else {
+      doHttp(r);
+    }
+    tlsEnd();
+    crumb(1, "idle");
+    vTaskDelay(pdMS_TO_TICKS(10));  // breathe between requests
   }
 }
 
 void netSubmit(NetReq&& r) {
   if (!worker) xTaskCreatePinnedToCore(workerTask, "widgetnet", 16384, nullptr, 1, &worker, 0);
   std::lock_guard<std::mutex> g(mtx);
+  // a widget firing faster than the network answers would otherwise pile up requests without end
+  if (inQ.size() >= 12) {
+    outQ.push_back(NetRes{r.id, -1, "too many requests at once"});
+    return;
+  }
   inQ.push_back(std::move(r));
 }
 

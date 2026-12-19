@@ -56,13 +56,14 @@ int main(int argc, char** argv) {
     if (!widgets::install(pkg, cfg, "h", err)) printf("install %s failed: %s\n", id, err.c_str());
   }
   // a broken widget to check the error screen
+  widgets::install("{\"id\":\"nan\",\"name\":\"NaN\",\"script\":\"function draw(g) g.spark(0,0,1e30,1e30,{1,0/0,3}) g.circle(1e300,5,9) g.circle(0/0,10,5) end\"}", "", "h", err);
   widgets::install("{\"id\":\"broken\",\"name\":\"Broken\",\"script\":\"function draw(g) g.text(1,2,nil .. 3) end\"}", "", "h", err);
 
   S.mode = MODE_RUN;
   S.timeValid = true;
-  const char* ids[] = {"w:bitcoin", "w:mail", "w:countdown", "w:broken"};
-  S.set.appCount = 4;
-  for (int i = 0; i < 4; i++) strcpy(S.set.apps[i], ids[i]);
+  const char* ids[] = {"w:bitcoin", "w:mail", "w:countdown", "w:broken", "w:nan"};
+  S.set.appCount = 5;
+  for (int i = 0; i < 5; i++) strcpy(S.set.apps[i], ids[i]);
   ui::appsChanged();
 
   Canvas c;
@@ -73,7 +74,7 @@ int main(int argc, char** argv) {
     widgets::loop(ms);
     ms += 100;
   }
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 5; i++) {
     ui::render(c, ms);
     save(out + "/w" + std::to_string(i) + ".ppm");
     ui::next(ms);

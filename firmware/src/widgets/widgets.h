@@ -18,6 +18,7 @@ void button(const char* id, const char* kind);
 // Install/replace a widget from its package JSON (.deckwidget) plus settings JSON.
 bool install(const std::string& pkg, const std::string& config, const std::string& hash, std::string& err);
 void remove(const char* id);
+void retry(const char* id);  // run an app again that was turned off after a crash
 
 int count();
 const Info* at(int i);

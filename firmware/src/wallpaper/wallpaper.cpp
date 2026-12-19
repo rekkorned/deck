@@ -32,6 +32,13 @@ uint16_t* fb = nullptr;  // the frame on screen
 int shown = -1;
 size_t savePos = 0;
 bool saving = false;
+uint32_t savedHash = 0;  // FNV-1a of the file in flash (0 = none); the app re-sends when it differs
+
+uint32_t fnv(const uint8_t* d, size_t n) {
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < n; i++) h = (h ^ d[i]) * 16777619u;
+  return h;
+}
 std::vector<Layer> layers;
 uint16_t bg = 0;
 uint32_t frameStart = 0;
@@ -118,6 +125,7 @@ bool showFrame(size_t i) {
   if ((int)i == shown) return true;
   if (!fb) fb = (uint16_t*)plat::memRealloc(nullptr, FRAME_PX * 2);
   if (!fb) return false;
+  plat::crumb(0, "wallpaper frame");
   size_t from = (shown >= 0 && (size_t)shown + 1 == i) ? i : 0;
   for (size_t k = from; k <= i; k++) {
     if (!qoiDecode(file + offs[k], sizes[k], fb, k ? fb : nullptr)) {
@@ -268,6 +276,7 @@ void begin() {
   if (parse(b, data.size(), true, err)) {
     file = b;
     fileLen = data.size();
+    savedHash = fnv(file, fileLen);
   } else {
     plat::memFree(b);
     char m[120];
@@ -277,6 +286,8 @@ void begin() {
 }
 
 bool present() { return file != nullptr || !layers.empty(); }
+
+uint32_t storedHash() { return savedHash; }
 
 size_t frameCount() { return offs.size(); }
 const uint16_t* frameData(size_t i) { return i < offs.size() && showFrame(i) ? fb : nullptr; }
@@ -288,7 +299,10 @@ bool install(uint8_t* data, size_t len, std::string& err) {
   }
   file = data;
   fileLen = len;
-  // saved to flash a little at a time from loop(), so the screen and WiFi keep running
+  // saved to flash a little at a time from loop(), so the screen and WiFi keep running.
+  // The old one goes first: two big files may not fit side by side.
+  savedHash = 0;
+  plat::fileRemove(PATH);
   saving = plat::streamBegin(PATH);
   savePos = 0;
   return true;
@@ -306,7 +320,9 @@ void loop() {
   savePos += n;
   if (savePos >= fileLen) {
     saving = false;
-    plat::log(plat::streamEnd(true) ? "wallpaper: saved" : "wallpaper: couldn't save");
+    bool ok = plat::streamEnd(true);
+    if (ok) savedHash = fnv(file, fileLen);
+    plat::log(ok ? "wallpaper: saved" : "wallpaper: couldn't save");
   }
 }
 

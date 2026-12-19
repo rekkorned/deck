@@ -256,7 +256,12 @@
         <div class="grow">
           <div class="title">{m.name}{#if w}<span class="ver">{w.version}</span>{/if}</div>
           {#if w?.error}
-            <div class="sub err">{w.error}</div>
+            <div class="sub err">
+              {w.error}
+              {#if w.error.includes("crashed Deck") || w.error.startsWith("Paused")}
+                <button class="linkbtn" onclick={() => api.widgetRetry(w.id).then(() => setTimeout(() => store.refreshWidgets(), 800))}>Try again</button>
+              {/if}
+            </div>
           {:else}
             <div class="sub">{m.desc}</div>
           {/if}
@@ -351,6 +356,14 @@
 {/if}
 
 <style>
+  .linkbtn {
+    background: none;
+    border: 0;
+    padding: 0 0 0 6px;
+    color: var(--accent, #0a84ff);
+    font: inherit;
+    cursor: pointer;
+  }
   .src {
     margin-top: 10px;
     border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));

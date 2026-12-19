@@ -116,6 +116,7 @@ export const api = {
   widgetImport: (content: string) => invoke<string>("widget_import", { content }),
   widgetSource: (id: string) => invoke<string>("widget_source", { id }),
   widgetRemove: (id: string) => invoke<void>("widget_remove", { id }),
+  widgetRetry: (id: string) => invoke<void>("widget_retry", { id }),
   widgetSetConfig: (id: string, values: Record<string, string>) => invoke<void>("widget_set_config", { id, values }),
   widgetExport: (id: string) => invoke<string>("widget_export", { id }),
   wallpaperUpload: (data: Uint8Array) => invoke<void>("wallpaper_upload", data),

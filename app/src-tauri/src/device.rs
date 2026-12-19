@@ -242,6 +242,8 @@ async fn session(app: &AppHandle, hub: &Arc<Hub>, ws: Ws, rx: &mut UnboundedRece
                                 let fw = v["fw"].as_str().unwrap_or("").to_string();
                                 let mac = v["mac"].as_str().unwrap_or("").to_string();
                                 let appid = v["app"].as_str().unwrap_or("").to_string();
+                                if let Some(h) = v["wp"].as_u64() { check_wallpaper(app, hub, h); }
+                                if let Some(c) = v["crash"].as_str() { crate::diag::log(app, format!("Deck crashed last time: {c}")); }
                                 let (fw2, mac2) = (fw.clone(), mac.clone());
                                 set_status(app, hub, |s| { s.fw = fw; s.mac = mac; s.app = appid; });
                                 app.state::<ConfigState>().update(|c| if let Some(d) = c.device.as_mut() {
@@ -357,7 +359,46 @@ pub async fn ota(app: &AppHandle, hub: &Arc<Hub>, image: Vec<u8>) -> Result<(), 
 }
 
 /// Sends a wallpaper file (DWP1) with per-chunk acknowledgements, reporting progress.
+/// FNV-1a, the same check the firmware reports for the wallpaper it has in flash.
+pub fn fnv(d: &[u8]) -> u32 {
+    let mut h: u32 = 2166136261;
+    for b in d {
+        h = (h ^ *b as u32).wrapping_mul(16777619);
+    }
+    h
+}
+
+/// The last wallpaper sent to Deck, kept so it can be sent again if Deck lost it.
+pub fn wallpaper_file(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("wallpaper.dwp"))
+}
+
+static LAST_WP_UPLOAD: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Deck says which wallpaper it has saved; if it isn't ours (lost in a restart, or a save that
+/// didn't finish), send it again in the background.
+fn check_wallpaper(app: &AppHandle, hub: &Arc<Hub>, device_hash: u64) {
+    let wants = app.state::<ConfigState>().get().apps.iter().any(|a| a == "wallpaper");
+    let Some(path) = wallpaper_file(app) else { return };
+    let Ok(data) = std::fs::read(&path) else { return };
+    if !wants || fnv(&data) as u64 == device_hash || hub.ota.lock().unwrap().is_some() {
+        return;
+    }
+    if LAST_WP_UPLOAD.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(90)) {
+        return; // it may still be saving the last one
+    }
+    crate::diag::log(app, "wallpaper missing on Deck, sending it again".into());
+    let (app, hub) = (app.clone(), hub.clone());
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        if let Err(e) = upload_wallpaper(&app, &hub, data).await {
+            crate::diag::log(&app, format!("wallpaper resend failed: {e}"));
+        }
+    });
+}
+
 pub async fn upload_wallpaper(app: &AppHandle, hub: &Arc<Hub>, data: Vec<u8>) -> Result<(), String> {
+    *LAST_WP_UPLOAD.lock().unwrap() = Some(Instant::now());
     if !hub.connected() {
         return Err("Deck isn't connected over WiFi".into());
     }

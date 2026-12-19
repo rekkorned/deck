@@ -21,6 +21,18 @@ bool fileRead(const std::string& p, std::string& o) {
   return true;
 }
 void fileRemove(const std::string& p) { files.erase(p); }
+void tlsBegin() {}
+void tlsEnd() {}
+void crumbInit() {}
+void crumb(int, const char*) {}
+const char* lastCrumbs() { return ""; }
+std::string simCrumb[2];
+bool simCrashed = false;
+int simStreak = 0;
+const char* lastCrumb(int s) { return simCrumb[s].c_str(); }
+bool lastBootCrashed() { return simCrashed; }
+int crashStreak() { return simStreak; }
+void bootStable() { simStreak = 0; }
 static std::string streamPath, streamBuf;
 static bool streaming = false;
 bool streamBegin(const std::string& p) { streamPath = p; streamBuf.clear(); streaming = true; return true; }

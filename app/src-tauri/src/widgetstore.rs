@@ -186,6 +186,12 @@ pub fn widget_import(app: AppHandle, hub: tauri::State<'_, std::sync::Arc<Hub>>,
     Ok(id)
 }
 
+/// Runs an app again that Deck turned off after it crashed.
+#[tauri::command]
+pub fn widget_retry(hub: tauri::State<'_, std::sync::Arc<Hub>>, id: String) {
+    hub.send_json(&json!({"t":"widget_retry","id": id}));
+}
+
 #[tauri::command]
 pub fn widget_remove(app: AppHandle, hub: tauri::State<'_, std::sync::Arc<Hub>>, id: String) -> Result<(), String> {
     let _ = std::fs::remove_file(dir(&app).join(format!("{id}.deckwidget")));

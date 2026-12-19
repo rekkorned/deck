@@ -14,7 +14,7 @@ A Deck app is one JSON file with the extension `.deckapp`. It runs **on the Deck
   "description": "One sentence shown in the app.",
   "icon": "bitcoin",               // one of the icon names below
   "color": "#F7931A",              // accent color of the app tile
-  "interval": 120,                 // seconds between tick() calls (min 5)
+  "interval": 120,                 // seconds between tick() calls (min 10)
   "settings": [                    // values the user fills in, available as config.<key>
     { "key": "currency", "label": "Currency", "type": "select", "options": ["usd", "eur"], "default": "usd" },
     { "key": "token", "label": "API token", "type": "secret" }     // types: text, secret, select, number
@@ -69,6 +69,15 @@ Colors are `0xRRGGBB` numbers or `"#RRGGBB"` strings. Palette: `C.white C.gray C
 
 ### Icons
 mail bell star heart github chart check warning calendar home bitcoin coins cloud sun moon music cpu wifi bolt thermometer car train airplane coffee rocket game twitch youtube timer clock user users chat trophy fire globe code package battery plug leaf drop wind eye heartbeat euro dollar trend-up trend-down play pause bus basketball soccer newspaper lightbulb door lock shield download upload server link bookmark gift cart tag flag
+
+## Reliability rules (Deck is a small microcontroller — follow these strictly)
+- **Network:** at most 1–2 requests per `tick()`, and `interval` of 30 s or more (60+ for most data). Never start a new request while the previous one hasn't answered — keep a `busy` flag. Never loop requests over a list (one per item): use one API call that returns everything, or spread items over ticks.
+- **Responses must be small:** under ~32 KB. Use API parameters to limit fields/results. Bodies over 256 KB are refused. Don't poll big JSON lists (flight radars, full feeds).
+- **Always handle failure:** `status` can be `-1` (offline, timeout, "device busy") or any HTTP error; keep showing the last good data and a short error, never `error()`.
+- **No heavy work in `draw`:** draw runs every frame. Do parsing, sorting and math in the network callback or `tick`, store the result, and only draw it in `draw`.
+- **Numbers:** guard divisions (`x / math.max(n, 1)`), never pass NaN/inf to `g.*` (it's an error).
+- **Memory:** keep at most a few hundred values in tables; trim history arrays (e.g. last 60 points).
+- An app that crashes Deck is turned off automatically until a new version is saved.
 
 ## Style guide (to look like the built-in apps)
 - Header: icon at (28, 28) size 24 in the accent color, title at x=46 baseline 34, size 17. Right-aligned secondary info at x=302.

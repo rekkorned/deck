@@ -4,6 +4,7 @@
 #include <string.h>
 #include <time.h>
 #include <map>
+#include <cmath>
 #include <memory>
 #include <vector>
 #include "../gfx/assets.h"
@@ -73,6 +74,9 @@ void hook(lua_State* L, lua_Debug*) {
 
 bool call(W* w, int nargs, long budget) {
   // function + args are on the stack
+  char cb[40];
+  snprintf(cb, sizeof cb, "lua %s", w->info.id.c_str());
+  plat::crumb(0, cb);
   W* prev = cur;
   cur = w;
   w->budget = budget;
@@ -135,11 +139,20 @@ bool optField(lua_State* L, int idx, const char* k) {
   }
   return true;  // value left on the stack
 }
+// Drawing numbers: NaN/inf would be undefined behaviour once the renderer turns them into ints (garbage
+// writes or endless loops on the ESP32), so they're an error; anything finite is kept to a sane range.
+const double COORD_MAX = 4096;
+double clampNum(double v) { return v < -COORD_MAX ? -COORD_MAX : v > COORD_MAX ? COORD_MAX : v; }
+float N(lua_State* L, int i) {
+  double v = luaL_checknumber(L, i);
+  if (!std::isfinite(v)) luaL_argerror(L, i, "number is NaN or infinite");
+  return (float)clampNum(v);
+}
 double optNum(lua_State* L, int idx, const char* k, double def) {
   if (!optField(L, idx, k)) return def;
   double v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : def;
   lua_pop(L, 1);
-  return v;
+  return std::isfinite(v) ? clampNum(v) : def;
 }
 uint16_t optColor(lua_State* L, int idx, const char* k, uint16_t def) {
   if (!optField(L, idx, k)) return def;
@@ -191,8 +204,8 @@ int g_gradient(lua_State* L) {
   return 0;
 }
 int g_text(lua_State* L) {
-  float x = luaL_checknumber(L, 1);
-  int y = (int)luaL_checknumber(L, 2);
+  float x = N(L, 1);
+  int y = (int)N(L, 2);
   const char* s = luaL_tolstring(L, 3, nullptr);
   int o = 4;
   int size = (int)optNum(L, o, "size", 14);
@@ -215,24 +228,24 @@ int g_text(lua_State* L) {
 }
 int g_measure(lua_State* L) {
   const char* s = luaL_tolstring(L, 1, nullptr);
-  int size = (int)luaL_optnumber(L, 2, 14);
+  int size = lua_isnoneornil(L, 2) ? 14 : (int)N(L, 2);
   lua_pushnumber(L, Canvas::measure(s, fontFor(size), size >= 46));
   return 1;
 }
 int g_rect(lua_State* L) {
-  float x = luaL_checknumber(L, 1), y = luaL_checknumber(L, 2), w = luaL_checknumber(L, 3), h = luaL_checknumber(L, 4);
+  float x = N(L, 1), y = N(L, 2), w = N(L, 3), h = N(L, 4);
   cv(L).roundRect(x, y, w, h, optNum(L, 5, "radius", 0), optColor(L, 5, "color", 0xFFFF),
                   (uint8_t)optNum(L, 5, "alpha", 255));
   return 0;
 }
 int g_circle(lua_State* L) {
-  cv(L).circle(luaL_checknumber(L, 1), luaL_checknumber(L, 2), luaL_checknumber(L, 3), optColor(L, 4, "color", 0xFFFF),
+  cv(L).circle(N(L, 1), N(L, 2), N(L, 3), optColor(L, 4, "color", 0xFFFF),
                (uint8_t)optNum(L, 4, "alpha", 255));
   return 0;
 }
 int g_ring(lua_State* L) {
-  float x = luaL_checknumber(L, 1), y = luaL_checknumber(L, 2), r = luaL_checknumber(L, 3),
-        t = luaL_checknumber(L, 4), pct = luaL_checknumber(L, 5);
+  float x = N(L, 1), y = N(L, 2), r = N(L, 3),
+        t = N(L, 4), pct = N(L, 5);
   uint16_t col = optColor(L, 6, "color", hex(0xFF9F0A));
   uint16_t track = optColor(L, 6, "track", scale565(col, 0.22f));
   cv(L).ring(x, y, r, t, track);
@@ -240,8 +253,8 @@ int g_ring(lua_State* L) {
   return 0;
 }
 int g_bar(lua_State* L) {
-  float x = luaL_checknumber(L, 1), y = luaL_checknumber(L, 2), w = luaL_checknumber(L, 3), h = luaL_checknumber(L, 4),
-        pct = luaL_checknumber(L, 5);
+  float x = N(L, 1), y = N(L, 2), w = N(L, 3), h = N(L, 4),
+        pct = N(L, 5);
   uint16_t col = optColor(L, 6, "color", hex(0xFF9F0A));
   uint16_t track = optColor(L, 6, "track", hex(0x2C2C2E));
   float r = optNum(L, 6, "radius", h / 2);
@@ -250,20 +263,24 @@ int g_bar(lua_State* L) {
   return 0;
 }
 int g_line(lua_State* L) {
-  cv(L).line(luaL_checknumber(L, 1), luaL_checknumber(L, 2), luaL_checknumber(L, 3), luaL_checknumber(L, 4),
+  cv(L).line(N(L, 1), N(L, 2), N(L, 3), N(L, 4),
              optNum(L, 5, "width", 2), optColor(L, 5, "color", 0xFFFF), (uint8_t)optNum(L, 5, "alpha", 255));
   return 0;
 }
 int g_spark(lua_State* L) {
-  float x = luaL_checknumber(L, 1), y = luaL_checknumber(L, 2), w = luaL_checknumber(L, 3), h = luaL_checknumber(L, 4);
+  float x = N(L, 1), y = N(L, 2), w = N(L, 3), h = N(L, 4);
   luaL_checktype(L, 5, LUA_TTABLE);
+  w = fmaxf(0, fminf(w, 2 * SCREEN_W));  // the fill below walks every pixel
+  h = fmaxf(0, fminf(h, 2 * SCREEN_H));
   int n = (int)lua_rawlen(L, 5);
+  if (n > 512) n = 512;
   if (n < 2) return 0;
   std::vector<float> v(n);
   float lo = 1e30f, hi = -1e30f;
   for (int i = 0; i < n; i++) {
     lua_rawgeti(L, 5, i + 1);
-    v[i] = (float)lua_tonumber(L, -1);
+    double d = lua_tonumber(L, -1);
+    v[i] = std::isfinite(d) ? (float)d : 0.f;
     lua_pop(L, 1);
     lo = fminf(lo, v[i]);
     hi = fmaxf(hi, v[i]);
@@ -295,7 +312,7 @@ int g_spark(lua_State* L) {
 }
 int g_icon(lua_State* L) {
   const char* name = luaL_checkstring(L, 1);
-  int x = (int)luaL_checknumber(L, 2), y = (int)luaL_checknumber(L, 3);
+  int x = (int)N(L, 2), y = (int)N(L, 3);
   int size = (int)optNum(L, 4, "size", 24);
   uint16_t col = optColor(L, 4, "color", 0xFFFF);
   const NamedIcon* ic = iconByName(name);
@@ -306,19 +323,20 @@ int g_icon(lua_State* L) {
 int g_weather(lua_State* L) {
   int code = (int)luaL_checkinteger(L, 1);
   bool day = lua_toboolean(L, 2);
-  int x = (int)luaL_checknumber(L, 3), y = (int)luaL_checknumber(L, 4);
+  int x = (int)N(L, 3), y = (int)N(L, 4);
   int k = (int)luaL_optinteger(L, 5, 1);
   ui::weatherIcon(cv(L), code, day, x, y, k < 0 ? 0 : k > 2 ? 2 : k);
   return 0;
 }
 int g_image(lua_State* L) {
   // g.image(x, y, w, h, pixels) – pixels: string of RGB565 little-endian bytes
-  int x = (int)luaL_checknumber(L, 1), y = (int)luaL_checknumber(L, 2), w = (int)luaL_checkinteger(L, 3),
-      h = (int)luaL_checkinteger(L, 4);
+  int x = (int)N(L, 1), y = (int)N(L, 2);
+  lua_Integer w = luaL_checkinteger(L, 3), h = luaL_checkinteger(L, 4);
+  if (w < 1 || h < 1 || w > 1024 || h > 1024) return luaL_error(L, "image size must be 1-1024");
   size_t n;
   const char* px = luaL_checklstring(L, 5, &n);
   if (n < (size_t)(w * h * 2)) return luaL_error(L, "image data too short");
-  cv(L).image(x, y, w, h, (const uint16_t*)px, optNum(L, 6, "radius", 0));
+  cv(L).image(x, y, (int)w, (int)h, (const uint16_t*)px, optNum(L, 6, "radius", 0));
   return 0;
 }
 int g_animate(lua_State* L) {
@@ -380,6 +398,7 @@ int submit(lua_State* L, plat::NetReq&& r, int cbIdx) {
   lua_pushvalue(L, cbIdx);
   int ref = luaL_ref(L, LUA_REGISTRYINDEX);
   r.id = nextReq++;
+  r.owner = w->info.id;
   w->pending[r.id] = ref;
   reqOwner[r.id] = w;
   reqKind[r.id] = r.kind;
@@ -559,7 +578,7 @@ bool load(W* w, const std::string& pkg, const std::string& cfg, std::string& err
   w->info.color = optStr(L, P, "color", "#FF9F0A");
   w->info.icon = optStr(L, P, "icon", "star");
   double iv = optNum(L, P, "interval", 60);
-  w->intervalMs = (uint32_t)(iv < 5 ? 5000 : iv * 1000);
+  w->intervalMs = (uint32_t)(iv < 10 ? 10000 : iv * 1000);
   std::string script = optStr(L, P, "script", "");
   if (w->info.id.empty() || script.empty()) {
     err = "widget file has no id or script";
@@ -633,13 +652,25 @@ bool validId(const std::string& id) {
   return true;
 }
 
+bool safeMode = false;  // Deck kept crashing: no apps run until the next normal start
+
 void loadFromFlash(const std::string& id) {
-  std::string pkg, cfg, hash;
+  std::string pkg, cfg, hash, crash;
   if (!plat::fileRead(path(id, ".pkg"), pkg)) return;
   plat::fileRead(path(id, ".cfg"), cfg);
   plat::fileRead(path(id, ".hash"), hash);
   auto w = std::make_unique<W>();
   std::string err;
+  // an app that took Deck down stays off until a new version of it is installed
+  if (plat::fileRead(path(id, ".crash"), crash) || safeMode) {
+    w->info.id = id;
+    w->info.name = id;
+    w->info.hash = hash;
+    w->info.error = safeMode ? "Paused — Deck restarted several times in a row. Restart Deck to run apps again."
+                             : "This app crashed Deck (" + crash + "), so it's turned off. Fix it and save it again in the Deck app.";
+    all.push_back(std::move(w));
+    return;
+  }
   if (!load(w.get(), pkg, cfg, err)) {
     w->info.id = id;
     w->info.error = err;
@@ -675,7 +706,37 @@ void wrapText(Canvas& c, const std::string& s, int x, int y, int maxW, int lines
 }  // namespace
 
 // ---------------------------------------------------------------- public API
+// After a crash, find the app that was running from the breadcrumbs ("lua <id>", "draw <id>",
+// "http <id> <host>") and remember it so it isn't started again.
+static std::string blameFromCrumbs(std::string& what) {
+  for (int slot = 0; slot < 2; slot++) {
+    std::string c = plat::lastCrumb(slot);
+    for (const char* pre : {"lua ", "draw ", "http ", "imap "}) {
+      size_t n = strlen(pre);
+      if (c.compare(0, n, pre) != 0) continue;
+      std::string rest = c.substr(n);
+      std::string id = rest.substr(0, rest.find(' '));
+      if (!validId(id)) continue;
+      what = std::string(pre).substr(0, n - 1) == "draw" ? "while drawing"
+             : (pre[0] == 'l')                          ? "while running its code"
+                                                        : "during a network request";
+      return id;
+    }
+  }
+  return "";
+}
+
 void begin() {
+  if (plat::lastBootCrashed()) {
+    std::string what, id = blameFromCrumbs(what);
+    std::string pkg;
+    if (!id.empty() && plat::fileRead(path(id, ".pkg"), pkg)) {
+      plat::fileWrite(path(id, ".crash"), what);
+      std::string m = "widget " + id + " crashed Deck " + what + " — turned off";
+      plat::log(m.c_str());
+    }
+  }
+  safeMode = plat::crashStreak() >= 3;
   std::vector<std::string> names;
   plat::listDir(DIR, names);
   for (auto& n : names) {
@@ -684,6 +745,11 @@ void begin() {
 }
 
 void loop(uint32_t ms) {
+  static bool stable = false;
+  if (!stable && ms > 90000) {  // a calm minute and a half: no longer a crash loop
+    plat::bootStable();
+    stable = true;
+  }
   plat::NetRes res;
   int handled = 0;
   while (handled++ < 4 && plat::netPoll(res)) {
@@ -702,6 +768,7 @@ void loop(uint32_t ms) {
     int nargs = 2;
     if (kind == plat::NET_IMAP) {
       // cb(true, {unseen=, from=, subject=}) or cb(false, "error")
+      plat::crumb(0, "imap result");
       if (res.status > 0) {
         lua_pushboolean(w->L, 1);
         if (!ljson::decode(w->L, res.body.data(), res.body.size())) {
@@ -741,6 +808,9 @@ bool draw(Canvas& c, const char* id, uint32_t ms) {
   }
   canvas = &c;
   w->animate = false;
+  char cb[40];
+  snprintf(cb, sizeof cb, "draw %s", w->info.id.c_str());
+  plat::crumb(0, cb);
   if (lua_getglobal(w->L, "draw") == LUA_TFUNCTION) {
     lua_getglobal(w->L, "g");
     call(w, 1, BUDGET_DRAW);
@@ -775,6 +845,7 @@ bool install(const std::string& pkg, const std::string& config, const std::strin
     return false;
   }
   std::string id = w->info.id;
+  plat::fileRemove(path(id, ".crash"));  // a new version gets a new chance
   if (!plat::fileWrite(path(id, ".pkg"), pkg) || !plat::fileWrite(path(id, ".cfg"), config) ||
       !plat::fileWrite(path(id, ".hash"), hash)) {
     err = "couldn't save the widget (storage full?)";
@@ -801,7 +872,22 @@ void remove(const char* id) {
       all.erase(all.begin() + i);
       break;
     }
-  for (const char* ext : {".pkg", ".cfg", ".hash", ".kv"}) plat::fileRemove(path(id, ext));
+  for (const char* ext : {".pkg", ".cfg", ".hash", ".kv", ".crash"}) plat::fileRemove(path(id, ext));
+  dirty = true;
+}
+
+void retry(const char* id) {
+  std::string sid = id;
+  if (!validId(sid)) return;
+  plat::fileRemove(path(sid, ".crash"));
+  for (size_t i = 0; i < all.size(); i++)
+    if (all[i]->info.id == sid) {
+      destroy(all[i].get());
+      all.erase(all.begin() + i);
+      break;
+    }
+  safeMode = false;
+  loadFromFlash(sid);
   dirty = true;
 }
 

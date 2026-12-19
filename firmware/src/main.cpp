@@ -16,6 +16,7 @@
 #include "ui/ui.h"
 #include "widgets/widgets.h"
 #include "wallpaper/wallpaper.h"
+#include "widgets/platform.h"
 
 State S;
 
@@ -100,7 +101,11 @@ static void deviceInfo(JsonObject o) {
   o["psram"] = ESP.getFreePsram();
   o["uptime"] = millis() / 1000;
   o["weatherErr"] = weatherErr;
-  o["reset"] = (int)esp_reset_reason();
+  o["wp"] = wallpaper::storedHash();
+  int rr = (int)esp_reset_reason();
+  o["reset"] = rr;
+  // crashed (panic / watchdogs)? say what it was doing
+  if (rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT) o["crash"] = plat::lastCrumbs();
 }
 
 // Applies a settings object coming from the desktop app (via WebSocket or USB).
@@ -207,9 +212,15 @@ static void weatherTask(void*) {
   for (;;) {
     bool pcFresh = pcWeatherAt && millis() - pcWeatherAt < 20UL * 60 * 1000;
     bool due = !pcFresh && (weatherDirty || (millis() - last > 15UL * 60 * 1000) || last == 0);
-    if (WiFi.status() == WL_CONNECTED && due) {
+    // At boot the computer usually sends the weather within seconds, so wait a bit; and only start
+    // HTTPS with enough internal RAM (two TLS sessions at once — with an app's — can take WiFi down).
+    bool roomy = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > 40 * 1024;
+    if (WiFi.status() == WL_CONNECTED && due && millis() > 25000 && roomy) {
       weatherDirty = false;
-      if (fetchWeather()) {
+      plat::tlsBegin();
+      bool ok = fetchWeather();
+      plat::tlsEnd();
+      if (ok) {
         last = millis();
         needFrame = true;
       } else {
@@ -383,6 +394,10 @@ static void onWsText(uint8_t num, const char* txt, size_t len) {
     needFrame = true;
   } else if (!strcmp(t, "widget_remove")) {
     widgets::remove(doc["id"] | "");
+    sendWidgetList(num);
+    needFrame = true;
+  } else if (!strcmp(t, "widget_retry")) {
+    widgets::retry(doc["id"] | "");
     sendWidgetList(num);
     needFrame = true;
   } else if (!strcmp(t, "widget_list")) {
@@ -724,6 +739,7 @@ void setup() {
   pinMode(PIN_BTN_A, INPUT_PULLUP);
   pinMode(PIN_BTN_B, INPUT_PULLUP);
   Serial.begin(115200);
+  plat::crumbInit();
 
   loadSettings();
   applyTz();
@@ -750,6 +766,7 @@ static void present() {
 }
 
 void loop() {
+  plat::crumb(0, "main loop");
   uint32_t ms = millis();
   pollSerial();
   pollButton(btnA, true);
@@ -845,6 +862,7 @@ void loop() {
   if ((animating || needFrame) && ms - lastFrame >= 16) {
     lastFrame = ms;
     needFrame = false;
+    plat::crumb(0, "render");
     animating = ui::render(cv, ms);
     present();
   }

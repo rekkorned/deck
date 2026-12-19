@@ -96,7 +96,10 @@ fn firmware_version(app: AppHandle) -> String {
 async fn wallpaper_upload(app: AppHandle, hub: State<'_, HubState>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("expected binary body".into()) };
     let data = data.clone();
-    device::upload_wallpaper(&app, hub.inner(), data).await?;
+    device::upload_wallpaper(&app, hub.inner(), data.clone()).await?;
+    if let Some(p) = device::wallpaper_file(&app) {
+        let _ = std::fs::write(p, &data); // to send again if Deck ever loses it
+    }
     let cfg = app.state::<ConfigState>().update(|c| {
         if !c.apps.iter().any(|a| a == "wallpaper") {
             c.apps.insert(0, "wallpaper".into());
@@ -349,6 +352,7 @@ pub fn run() {
             widgetstore::widgets_list,
             widgetstore::widget_import,
             widgetstore::widget_remove,
+            widgetstore::widget_retry,
             widgetstore::widget_set_config,
             widgetstore::widget_export,
             widgetstore::widget_source,
